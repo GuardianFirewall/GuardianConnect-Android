@@ -68,9 +68,15 @@ class GRDServerManager {
                 return null
 
             } else {
+                val multihopEnabled = GRDVPNHelper.multihopEnabled()
                 val preferredMultihopExitRegion = GRDVPNHelper.preferredMultihopExitRegion()
                 if (region == preferredMultihopExitRegion) {
-                    return "The preferred VPN tunnel region '${region.namePretty}' must not match the multihop exit region '${preferredMultihopExitRegion.namePretty}'. Please change your VPN tunnel region selection or change your preferred multihop exit region"
+                    if (multihopEnabled == true) {
+                        return "The preferred VPN tunnel region '${region.namePretty}' must not match the multihop exit region '${preferredMultihopExitRegion.namePretty}'. Please change your VPN tunnel region selection or change your preferred multihop exit region"
+                    }
+
+                    GRDLogger.w(TAG, "Collision between the preferred VPN tunnel region {${region.namePretty} and the multihop exit region ${preferredMultihopExitRegion.namePretty} detected while multihop is disabled. Clearing the preferred multihop exit region")
+                    GRDVPNHelper.clearPreferredMultihopExitRegion()
                 }
                 val gson = Gson()
                 val json = gson.toJson(region)
