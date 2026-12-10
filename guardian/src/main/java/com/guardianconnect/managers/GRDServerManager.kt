@@ -4,13 +4,12 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.guardianconnect.GRDRegion
 import com.guardianconnect.api.IOnApiResponse
 import com.guardianconnect.api.Repository
-import com.guardianconnect.enumeration.GRDServerFeatureEnvironment
+import com.guardianconnect.helpers.GRDVPNHelper
 import com.guardianconnect.model.api.GRDSGWServer
 import com.guardianconnect.model.api.TimeZonesResponse
 import com.guardianconnect.util.Constants
@@ -19,17 +18,26 @@ import com.guardianconnect.util.Constants.Companion.GRD_REGIONS_LIST_FROM_SHARED
 import com.guardianconnect.util.Constants.Companion.kGRDLastKnownAutomaticRegion
 import com.guardianconnect.util.Constants.Companion.kGRDRegionPrecisionCityByCountry
 import com.guardianconnect.util.Constants.Companion.kGRDRegionPrecisionCountry
+import com.guardianconnect.util.GRDLogger
 import java.util.TimeZone
 
 /* This class provides higher level helper functions to quickly get the list of VPN servers and
     pick one
 */
 
+enum class GRDServerFeatureEnvironment {
+	ServerFeatureEnvironmentProduction,
+	ServerFeatureEnvironmentInternal,
+	ServerFeatureEnvironmentDevelopment,
+	ServerFeatureEnvironmentUnstable
+}
+
 class GRDServerManager {
 	var regionPrecision: String? = null
     var preferBetaCapableServers: Boolean? = null
 	var returnAutomaticForRegionPrecisionCountry: Boolean? = false
 	var vpnServerFeatureEnvironment: GRDServerFeatureEnvironment? = null
+    var multihopRegionSet: Boolean? = null
 
     companion object {
         private val TAG = GRDServerManager::class.java.simpleName
@@ -43,7 +51,7 @@ class GRDServerManager {
         /*  Permanently override the region that the device should connect to.
             The function should take the name property of the region object and store it into the
             SharedPreferences for the key GRD_Preferred_Region */
-        fun setPreferredRegion(region: GRDRegion?) {
+        fun setPreferredRegion(region: GRDRegion?): String? {
             val editor = GRDConnectManager.getSharedPrefsEditor()
             if (region == null || region.name == GRD_AUTOMATIC_REGION) {
                 //
@@ -56,14 +64,26 @@ class GRDServerManager {
                 editor.remove(Constants.kGRDLastKnownAutomaticRegion)
 
                 editor.remove(Constants.GRD_PREFERRED_REGION)?.apply()
-                Log.d(TAG, "Preferred Region cleared!")
+                GRDLogger.d(TAG, "Preferred Region cleared!")
+                return null
 
             } else {
+                val multihopEnabled = GRDVPNHelper.multihopEnabled()
+                val preferredMultihopExitRegion = GRDVPNHelper.preferredMultihopExitRegion()
+                if (region == preferredMultihopExitRegion) {
+                    if (multihopEnabled == true) {
+                        return "The preferred VPN tunnel region '${region.namePretty}' must not match the multihop exit region '${preferredMultihopExitRegion.namePretty}'. Please change your VPN tunnel region selection or change your preferred multihop exit region"
+                    }
+
+                    GRDLogger.w(TAG, "Collision between the preferred VPN tunnel region {${region.namePretty} and the multihop exit region ${preferredMultihopExitRegion.namePretty} detected while multihop is disabled. Clearing the preferred multihop exit region")
+                    GRDVPNHelper.clearPreferredMultihopExitRegion()
+                }
                 val gson = Gson()
                 val json = gson.toJson(region)
-                editor.putString(Constants.GRD_PREFERRED_REGION, json)
+                editor.putString(Constants.GRD_PREFERRED_REGION, json).apply()
             }
-            editor.apply()
+
+            return null
         }
 
         /*  Function that retrieves the currently stored object region in the SharedPreferences */
@@ -90,7 +110,7 @@ class GRDServerManager {
         }
         var requestBody: MutableMap<String, Any> = mutableMapOf()
         if (preferredRegion?.name.isNullOrEmpty() == false && preferredRegion.name == GRDRegion.automaticRegion().name == false) {
-            Log.d(TAG, "Using user preferred region: " + preferredRegion.name.toString())
+            GRDLogger.d(TAG, "Using user preferred region: " + preferredRegion.name.toString())
 
             requestBody = mutableMapOf<String, Any>(
                 kGRDServerManagerRegionKey to preferredRegion.name.toString(),
@@ -98,12 +118,9 @@ class GRDServerManager {
                 kGRDServerManagerBetaCapableKey to preferBetaCapableServers as Boolean,
                 kGRDServerManagerRegionPrecision to preferredRegion.regionPrecision as String
             )
-            Log.d(TAG, "serversForRegion requestBody: $requestBody")
+            GRDLogger.d(TAG, "serversForRegion requestBody: $requestBody")
 
-            requestListOfServersForRegionWithRegionPrecision(
-                requestBody,
-                iOnApiResponse
-            )
+            requestListOfServersForRegionWithRegionPrecision(requestBody, iOnApiResponse)
 
         } else {
             var selectedRegion = String()
@@ -130,10 +147,7 @@ class GRDServerManager {
                                             requestBody[kGRDServerManagerRegionKey] = selectedRegion
                                             requestBody[kGRDServerManagerRegionPrecision] = Constants.kGRDRegionPrecisionDefault
 
-                                            Log.d(
-                                                TAG,
-                                                "Selected region: " + requestBody[kGRDServerManagerRegionKey]
-                                            )
+                                            GRDLogger.d(TAG, "Selected region: " + requestBody[kGRDServerManagerRegionKey])
                                         }
                                         break
                                     }
@@ -143,6 +157,7 @@ class GRDServerManager {
 
                         if (selectedRegion.isEmpty()) {
                             iOnApiResponse.onError("No available servers for your timezone: $currentTimeZoneId")
+
                         } else {
                             grdRegion?.timeZoneName = currentTimeZoneId
                             GRDConnectManager.getSharedPrefsEditor()
@@ -158,7 +173,7 @@ class GRDServerManager {
 
                 override fun onError(error: String?) {
                     iOnApiResponse.onError(error)
-                    error?.let { Log.d(TAG, it) }
+                    error?.let { GRDLogger.d(TAG, it) }
                 }
             })
         }
@@ -175,17 +190,11 @@ class GRDServerManager {
                     val anyList = any as List<*>
                     val listOfServersToReturn = anyList.filterIsInstance<GRDSGWServer>()
                     iOnApiResponse.onSuccess(listOfServersToReturn)
-                    Log.d(
-                        TAG,
-                        "List of servers for selected region: " + Gson().toJson(
-                            listOfServersToReturn
-                        )
-                    )
                 }
 
                 override fun onError(error: String?) {
                     iOnApiResponse.onError(error)
-                    error?.let { it1 -> Log.d(TAG, it1) }
+                    error?.let { it1 -> GRDLogger.d(TAG, it1) }
                 }
             })
     }
@@ -201,23 +210,24 @@ class GRDServerManager {
                 val anyList = any as List<*>
                 val listOfGRDSGWServers = anyList.filterIsInstance<GRDSGWServer>()
                 listOfGRDSGWServers.let {
-                    val filteredGRDSGWServers: List<GRDSGWServer> =
-                        listOfGRDSGWServers.filter { it.capacityScore in setOf(0, 1) }
-                    var selectedGRDSGWServer: GRDSGWServer? = null
+                    var filteredGRDSGWServers: List<GRDSGWServer> = listOfGRDSGWServers.filter { it.capacityScore in setOf(0, 1) }
+                    if (multihopRegionSet == true) {
+                        filteredGRDSGWServers = filteredGRDSGWServers.filter { it.multihopEntryEnabled == true }
+                    }
+                    var selectedGRDSGWServer = listOfGRDSGWServers[0]
                     if (filteredGRDSGWServers.isNotEmpty()) {
                         selectedGRDSGWServer = filteredGRDSGWServers.random()
-                    } else if (listOfGRDSGWServers.size == 1) {
-                        selectedGRDSGWServer = listOfGRDSGWServers[0]
                     }
-                    Log.d(TAG, "Selected Server is: " + selectedGRDSGWServer?.displayName)
-                    Log.d(TAG, "Selected server hostname is: " + selectedGRDSGWServer?.hostname)
+
+                    GRDLogger.d(TAG, "Selected Server is: " + selectedGRDSGWServer.displayName)
+                    GRDLogger.d(TAG, "Selected server hostname is: " + selectedGRDSGWServer.hostname)
                     iOnApiResponse.onSuccess(selectedGRDSGWServer)
                 }
             }
 
             override fun onError(error: String?) {
                 iOnApiResponse.onError(error)
-                error?.let { Log.d(TAG, it) }
+                error?.let { GRDLogger.d(TAG, it) }
             }
         })
     }
@@ -251,63 +261,59 @@ class GRDServerManager {
 
             } else {
                 regionPrecision?.let { regionPrecision ->
-                    Repository.instance.requestAllRegionsWithPrecision(
-                        regionPrecision,
-                        object : IOnApiResponse {
-                            override fun onSuccess(any: Any?) {
-                                val anyList = any as List<*>
-                                var regionsList = anyList.filterIsInstance<GRDRegion>()
-                                list.addAll(regionsList)
-                                list.sortWith(compareBy<GRDRegion> { item ->
-                                    if (item.namePretty == GRD_AUTOMATIC_REGION) 0 else 1
-                                }.thenBy { it.namePretty.toString() })
+                    Repository.instance.requestAllRegionsWithPrecision(regionPrecision, object : IOnApiResponse {
+                        override fun onSuccess(any: Any?) {
+                            val anyList = any as List<*>
+                            var regionsList = anyList.filterIsInstance<GRDRegion>()
+                            list.addAll(regionsList)
+                            list.sortWith(compareBy<GRDRegion> { item ->
+                                if (item.namePretty == GRD_AUTOMATIC_REGION) 0 else 1
+                            }.thenBy { it.namePretty.toString() })
 
-								if (returnAutomaticForRegionPrecisionCountry == true && regionPrecision == kGRDRegionPrecisionCityByCountry) {
-									val tmpRegions = mutableListOf<GRDRegion>()
+                            if (returnAutomaticForRegionPrecisionCountry == true && regionPrecision == kGRDRegionPrecisionCityByCountry) {
+                                val tmpRegions = mutableListOf<GRDRegion>()
 
-									for (region in regionsList) {
-										region.cities?.count()?.let {
-											if (it > 1) {
-												val citiesCopy = region.cities?.toMutableList()
-												val countryAutomatic = GRDRegion()
-												countryAutomatic.continent = region.continent
-												countryAutomatic.countryIsoCode = region.countryIsoCode
-												countryAutomatic.name = region.name
-												countryAutomatic.namePretty = "${region.namePretty} - Automatic"
-												countryAutomatic.regionPrecision = kGRDRegionPrecisionCountry
-												countryAutomatic.longitude = region.longitude
-												countryAutomatic.latitude = region.latitude
-												countryAutomatic.country = region.country
-												countryAutomatic.timeZoneName = region.timeZoneName
-												citiesCopy?.add(0, countryAutomatic)
-												region.cities = citiesCopy?.toList()
-											}
-											tmpRegions.add(region)
-										}
-									}
-									regionsList = tmpRegions.toList()
-								}
-
-                                onRegionListener.onRegionsAvailable(list)
-                                GRDConnectManager.getSharedPrefsEditor()?.putString(
-                                    GRD_REGIONS_LIST_FROM_SHARED_PREFS, Gson().toJson(list)
-                                )?.apply()
-                                Log.d(TAG, "returnAllAvailableRegions success")
+                                for (region in regionsList) {
+                                    region.cities?.count()?.let {
+                                        if (it > 1) {
+                                            val citiesCopy = region.cities?.toMutableList()
+                                            val countryAutomatic = GRDRegion()
+                                            countryAutomatic.continent = region.continent
+                                            countryAutomatic.countryIsoCode = region.countryIsoCode
+                                            countryAutomatic.name = region.name
+                                            countryAutomatic.namePretty = "${region.namePretty} - Automatic"
+                                            countryAutomatic.regionPrecision = kGRDRegionPrecisionCountry
+                                            countryAutomatic.longitude = region.longitude
+                                            countryAutomatic.latitude = region.latitude
+                                            countryAutomatic.country = region.country
+                                            countryAutomatic.timeZoneName = region.timeZoneName
+                                            citiesCopy?.add(0, countryAutomatic)
+                                            region.cities = citiesCopy?.toList()
+                                        }
+                                        tmpRegions.add(region)
+                                    }
+                                }
+                                regionsList = tmpRegions.toList()
                             }
 
-                            override fun onError(error: String?) {
-                                error?.let { Log.d(TAG, it) }
-                                onRegionListener.onRegionsAvailable(ArrayList())
-                            }
-                        })
+                            onRegionListener.onRegionsAvailable(list)
+                            GRDConnectManager.getSharedPrefsEditor()?.putString(
+                                GRD_REGIONS_LIST_FROM_SHARED_PREFS, Gson().toJson(list)
+                            )?.apply()
+                            GRDLogger.d(TAG, "returnAllAvailableRegions success")
+                        }
+
+                        override fun onError(error: String?) {
+                            error?.let { GRDLogger.d(TAG, it) }
+                            onRegionListener.onRegionsAvailable(ArrayList())
+                        }
+                    })
                 }
             }
         }
     }
 
     interface OnRegionListener {
-
         fun onRegionsAvailable(listOfGRDRegions: List<GRDRegion>)
     }
-
 }
