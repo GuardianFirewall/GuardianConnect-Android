@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.guardianconnect.GRDCredential
 import com.guardianconnect.GRDDeviceFilterConfigBlocklist
+import com.guardianconnect.GRDRegion
 import com.guardianconnect.GRDTransportProtocol
 import com.guardianconnect.GRDWireGuardConfiguration
 import com.guardianconnect.api.IOnApiResponse
@@ -151,9 +152,16 @@ class GRDCredentialManager {
 
 		val deviceFilterConfig = GRDDeviceFilterConfigBlocklist().currentBlocklistConfig()?.apiPortableBlocklist()
 		val clientRules = GRDVPNHelper.getAllClientRules()
-		val multihopExitRegion = GRDVPNHelper.getPreferredMultihopExitRegion()
 
-		Repository.instance.createNewVPNDevice(GRD_WIREGUARD, subscriberCredential, transportOptions, deviceFilterConfig, clientRules, multihopExitRegion, object : IOnApiResponse {
+		var multihopExitRegionName = GRDRegion.kGRDMultihopExitRegionDisabled
+		if (GRDVPNHelper.multihopEnabled() == true) {
+			val multihopExitRegion = GRDVPNHelper.preferredMultihopExitRegion()
+			if (multihopExitRegion != null) {
+				multihopExitRegionName = multihopExitRegion.multihopExitRegionName()
+			}
+		}
+
+		Repository.instance.createNewVPNDevice(GRD_WIREGUARD, subscriberCredential, transportOptions, deviceFilterConfig, clientRules, multihopExitRegionName, object : IOnApiResponse {
 			override fun onSuccess(any: Any?) {
 				@Suppress("UNCHECKED_CAST")
 				val responseData = any as Map<String, Any>

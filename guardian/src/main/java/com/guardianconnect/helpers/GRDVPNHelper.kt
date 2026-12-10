@@ -549,9 +549,16 @@ object GRDVPNHelper {
 
 							val deviceFilterConfig = GRDDeviceFilterConfigBlocklist().currentBlocklistConfig()?.apiPortableBlocklist()
 							val clientRules = getAllClientRules()
-							val multihopExitRegion = getPreferredMultihopExitRegion()
 
-							Repository.instance.createNewVPNDevice(GRD_WIREGUARD, subscriberCredential, transportOptions, deviceFilterConfig, clientRules, multihopExitRegion, object : IOnApiResponse {
+							var multihopExitRegionName = GRDRegion.kGRDMultihopExitRegionDisabled
+							if (GRDVPNHelper.multihopEnabled() == true) {
+								val multihopExitRegion = GRDVPNHelper.preferredMultihopExitRegion()
+								if (multihopExitRegion != null) {
+									multihopExitRegionName = multihopExitRegion.multihopExitRegionName()
+								}
+							}
+
+							Repository.instance.createNewVPNDevice(GRD_WIREGUARD, subscriberCredential, transportOptions, deviceFilterConfig, clientRules, multihopExitRegionName, object : IOnApiResponse {
 								override fun onSuccess(any: Any?) {
 									@Suppress("UNCHECKED_CAST")
 									val responseData = any as Map<String, Any>
@@ -629,9 +636,16 @@ object GRDVPNHelper {
 
 				val deviceFilterConfig = GRDDeviceFilterConfigBlocklist().currentBlocklistConfig()?.apiPortableBlocklist()
 				val clientRules = getAllClientRules()
-				val multihopExitRegion = getPreferredMultihopExitRegion()
 
-				Repository.instance.createNewVPNDevice(GRD_WIREGUARD, subscriberCredential, transportOptions, deviceFilterConfig, clientRules, multihopExitRegion, object : IOnApiResponse {
+				var multihopExitRegionName = GRDRegion.kGRDMultihopExitRegionDisabled
+				if (GRDVPNHelper.multihopEnabled() == true) {
+					val multihopExitRegion = GRDVPNHelper.preferredMultihopExitRegion()
+					if (multihopExitRegion != null) {
+						multihopExitRegionName = multihopExitRegion.multihopExitRegionName()
+					}
+				}
+
+				Repository.instance.createNewVPNDevice(GRD_WIREGUARD, subscriberCredential, transportOptions, deviceFilterConfig, clientRules, multihopExitRegionName, object : IOnApiResponse {
 					override fun onSuccess(any: Any?) {
 						@Suppress("UNCHECKED_CAST")
 						val responseData = any as Map<String, Any>
