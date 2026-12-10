@@ -9,6 +9,7 @@ import com.google.gson.reflect.TypeToken
 import com.guardianconnect.GRDRegion
 import com.guardianconnect.api.IOnApiResponse
 import com.guardianconnect.api.Repository
+import com.guardianconnect.helpers.GRDVPNHelper
 import com.guardianconnect.model.api.GRDSGWServer
 import com.guardianconnect.model.api.TimeZonesResponse
 import com.guardianconnect.util.Constants
@@ -36,6 +37,7 @@ class GRDServerManager {
     var preferBetaCapableServers: Boolean? = null
 	var returnAutomaticForRegionPrecisionCountry: Boolean? = false
 	var vpnServerFeatureEnvironment: GRDServerFeatureEnvironment? = null
+    var multihopRegionSet: Boolean? = null
 
     companion object {
         private val TAG = GRDServerManager::class.java.simpleName
@@ -199,16 +201,17 @@ class GRDServerManager {
                 val anyList = any as List<*>
                 val listOfGRDSGWServers = anyList.filterIsInstance<GRDSGWServer>()
                 listOfGRDSGWServers.let {
-                    val filteredGRDSGWServers: List<GRDSGWServer> =
-                        listOfGRDSGWServers.filter { it.capacityScore in setOf(0, 1) }
-                    var selectedGRDSGWServer: GRDSGWServer? = null
+                    var filteredGRDSGWServers: List<GRDSGWServer> = listOfGRDSGWServers.filter { it.capacityScore in setOf(0, 1) }
+                    if (multihopRegionSet == true) {
+                        filteredGRDSGWServers = filteredGRDSGWServers.filter { it.multihopEntryEnabled == true }
+                    }
+                    var selectedGRDSGWServer = listOfGRDSGWServers[0]
                     if (filteredGRDSGWServers.isNotEmpty()) {
                         selectedGRDSGWServer = filteredGRDSGWServers.random()
-                    } else if (listOfGRDSGWServers.size == 1) {
-                        selectedGRDSGWServer = listOfGRDSGWServers[0]
                     }
-                    Log.d(TAG, "Selected Server is: " + selectedGRDSGWServer?.displayName)
-                    Log.d(TAG, "Selected server hostname is: " + selectedGRDSGWServer?.hostname)
+
+                    GRDLogger.d(TAG, "Selected Server is: " + selectedGRDSGWServer.displayName)
+                    GRDLogger.d(TAG, "Selected server hostname is: " + selectedGRDSGWServer.hostname)
                     iOnApiResponse.onSuccess(selectedGRDSGWServer)
                 }
             }
