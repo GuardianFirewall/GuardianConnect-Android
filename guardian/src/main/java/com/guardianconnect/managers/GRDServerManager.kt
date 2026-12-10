@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.guardianconnect.GRDRegion
@@ -18,6 +17,7 @@ import com.guardianconnect.util.Constants.Companion.GRD_REGIONS_LIST_FROM_SHARED
 import com.guardianconnect.util.Constants.Companion.kGRDLastKnownAutomaticRegion
 import com.guardianconnect.util.Constants.Companion.kGRDRegionPrecisionCityByCountry
 import com.guardianconnect.util.Constants.Companion.kGRDRegionPrecisionCountry
+import com.guardianconnect.util.GRDLogger
 import java.util.TimeZone
 
 /* This class provides higher level helper functions to quickly get the list of VPN servers and
@@ -62,7 +62,8 @@ class GRDServerManager {
                 editor.remove(Constants.kGRDLastKnownAutomaticRegion)
 
                 editor.remove(Constants.GRD_PREFERRED_REGION)?.apply()
-                Log.d(TAG, "Preferred Region cleared!")
+                GRDLogger.d(TAG, "Preferred Region cleared!")
+                return null
 
             } else {
                 val gson = Gson()
@@ -96,7 +97,7 @@ class GRDServerManager {
         }
         var requestBody: MutableMap<String, Any> = mutableMapOf()
         if (preferredRegion?.name.isNullOrEmpty() == false && preferredRegion.name == GRDRegion.automaticRegion().name == false) {
-            Log.d(TAG, "Using user preferred region: " + preferredRegion.name.toString())
+            GRDLogger.d(TAG, "Using user preferred region: " + preferredRegion.name.toString())
 
             requestBody = mutableMapOf<String, Any>(
                 kGRDServerManagerRegionKey to preferredRegion.name.toString(),
@@ -104,7 +105,7 @@ class GRDServerManager {
                 kGRDServerManagerBetaCapableKey to preferBetaCapableServers as Boolean,
                 kGRDServerManagerRegionPrecision to preferredRegion.regionPrecision as String
             )
-            Log.d(TAG, "serversForRegion requestBody: $requestBody")
+            GRDLogger.d(TAG, "serversForRegion requestBody: $requestBody")
 
             requestListOfServersForRegionWithRegionPrecision(
                 requestBody,
@@ -136,10 +137,7 @@ class GRDServerManager {
                                             requestBody[kGRDServerManagerRegionKey] = selectedRegion
                                             requestBody[kGRDServerManagerRegionPrecision] = Constants.kGRDRegionPrecisionDefault
 
-                                            Log.d(
-                                                TAG,
-                                                "Selected region: " + requestBody[kGRDServerManagerRegionKey]
-                                            )
+                                            GRDLogger.d(TAG, "Selected region: " + requestBody[kGRDServerManagerRegionKey])
                                         }
                                         break
                                     }
@@ -164,7 +162,7 @@ class GRDServerManager {
 
                 override fun onError(error: String?) {
                     iOnApiResponse.onError(error)
-                    error?.let { Log.d(TAG, it) }
+                    error?.let { GRDLogger.d(TAG, it) }
                 }
             })
         }
@@ -185,7 +183,7 @@ class GRDServerManager {
 
                 override fun onError(error: String?) {
                     iOnApiResponse.onError(error)
-                    error?.let { it1 -> Log.d(TAG, it1) }
+                    error?.let { it1 -> GRDLogger.d(TAG, it1) }
                 }
             })
     }
@@ -217,7 +215,7 @@ class GRDServerManager {
 
             override fun onError(error: String?) {
                 iOnApiResponse.onError(error)
-                error?.let { Log.d(TAG, it) }
+                error?.let { GRDLogger.d(TAG, it) }
             }
         })
     }
