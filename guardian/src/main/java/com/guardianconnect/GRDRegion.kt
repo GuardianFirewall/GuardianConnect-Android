@@ -62,4 +62,15 @@ class GRDRegion {
             return auto
         }
     }
-}
+
+    fun multihopExitRegionName(): String {
+        if (this.multihopExitNames?.isEmpty() == true) {
+            return kGRDMultihopExitRegionDisabled
+        }
+
+        //
+        // Note from CJ  2026-12-09
+        // TODO: this is probably way too naïve still and needs to be reviewed again
+        return this.multihopExitNames?.first() ?: kGRDMultihopExitRegionDisabled
+    }
+
