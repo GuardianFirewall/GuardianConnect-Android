@@ -469,26 +469,8 @@ class Repository {
         })
     }
 
-    fun getSubscriberCredential(
-        request: Any,
-        iOnApiResponse: IOnApiResponse
-    ) {
-        val gson = Gson()
-        val requestMap: MutableMap<String, Any> = when (request) {
-            is ValidationMethodPEToken -> {
-                gson.fromJson(gson.toJson(request), object : TypeToken<MutableMap<String, Any>>() {}.type)
-            }
-            is ValidationMethodIAPAndroid -> {
-                gson.fromJson(gson.toJson(request), object : TypeToken<MutableMap<String, Any>>() {}.type)
-            }
-            else -> {
-                gson.fromJson(gson.toJson(request), object : TypeToken<MutableMap<String, Any>>() {}.type)
-
-            }
-        }
-
-        val call: Call<ResponseBody>? =
-            apiCallsGRDConnect?.getSubscriberCredential(requestMap)
+    fun getSubscriberCredential(requestData: MutableMap<String, Any>, iOnApiResponse: IOnApiResponse) {
+        val call: Call<ResponseBody>? = apiCallsGRDConnect?.getSubscriberCredential(requestData)
         call?.enqueue(object : Callback<ResponseBody> {
             override fun onResponse(
                 call: Call<ResponseBody>,
@@ -1097,8 +1079,7 @@ class Repository {
 			val mapRule = rule.encodeToMap()
 			encodedRules.add(mapRule)
 		}
-		val requestData = Gson().toJson(encodedRules)
-		apiCalls?.setClientRules(deviceId, requestData)?.enqueue(object : Callback<ResponseBody> {
+		apiCalls?.setClientRules(deviceId, encodedRules)?.enqueue(object : Callback<ResponseBody> {
 			override fun onResponse(call: Call<ResponseBody?>, response: Response<ResponseBody?>) {
 				if (response.isSuccessful) {
 					val responseData: Map<String, Any> = gson!!.fromJson(response.body()?.string(), APITYPETOKENARRAY)
@@ -1139,8 +1120,7 @@ class Repository {
 		val requestMap = mutableMapOf<String, Any>()
 		requestMap["api-auth-token"] = apiAuthToken
 		requestMap["multihop-exit-region"] = multihopExitRegion
-		val requestData = Gson().toJson(requestMap)
-		apiCalls?.settMultihopExitRegion(deviceId, requestData)?.enqueue(object : Callback<ResponseBody> {
+		apiCalls?.settMultihopExitRegion(deviceId, requestMap)?.enqueue(object : Callback<ResponseBody> {
 			override fun onResponse(call: Call<ResponseBody?>, response: Response<ResponseBody?>) {
 				if (response.isSuccessful) {
 					val responseData: Map<String, Any> = gson!!.fromJson(response.body()?.string(), APITYPETOKENMAP)

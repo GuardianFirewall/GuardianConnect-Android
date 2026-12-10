@@ -58,7 +58,7 @@ interface IApiCalls {
 	@POST("/api/v1.4/device/{device-id}/config/rules")
 	fun setClientRules(
 		@Path("device-id") deviceId: String,
-		@Body requestData: String
+		@Body requestData: @JvmSuppressWildcards MutableList<Map<String, Any>>
 	): Call<ResponseBody>
 
 	@GET("/api/v1.4/device/{device-id}/config/multihop")
@@ -70,7 +70,7 @@ interface IApiCalls {
 	@POST("/api/v1.4/device/{device-id}/config/multihop")
 	fun settMultihopExitRegion(
 		@Path("device-id") deviceId: String,
-		@Body requestData: String
+		@Body requestData: @JvmSuppressWildcards MutableMap<String, Any>
 	): Call<ResponseBody>
 
 
