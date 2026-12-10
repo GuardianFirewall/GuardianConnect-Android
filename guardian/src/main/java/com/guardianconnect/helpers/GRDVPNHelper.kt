@@ -31,6 +31,7 @@ import com.guardianconnect.model.api.*
 import com.guardianconnect.util.Constants
 import com.guardianconnect.util.Constants.Companion.APITYPETOKENARRAY
 import com.guardianconnect.util.Constants.Companion.GRD_CONNECT_CLIENT_RULES_DATA
+import com.guardianconnect.util.Constants.Companion.GRD_CONNECT_MULTIHOP_ENABLED
 import com.guardianconnect.util.Constants.Companion.GRD_CONNECT_USER_PREFERRED_DNS_SERVERS
 import com.guardianconnect.util.Constants.Companion.GRD_CONNECT_USER_PREFERRED_EXIT_REGION
 import com.guardianconnect.util.Constants.Companion.GRD_WIREGUARD
@@ -56,6 +57,7 @@ import java.util.TimeZone
 object GRDVPNHelper {
     private val TAG = GRDVPNHelper::class.java.simpleName
     private var context: Context? 			= null
+	private val generalGson = GsonBuilder().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create()
     var connectAPIHostname: String 			= ""
     var connectPublishableKey: String 		= ""
     var tunnelName: String 					= ""
@@ -218,21 +220,54 @@ object GRDVPNHelper {
 		}
 	}
 
-	fun getPreferredMultihopExitRegion(): String {
-		val exitRegion = GRDConnectManager.getSharedPrefs().getString(GRD_CONNECT_USER_PREFERRED_EXIT_REGION, null)
-		if (exitRegion == null) {
-			return "disabled"
+	fun multihopEnabled(): Boolean {
+		val state = GRDConnectManager.getSharedPrefs().getBoolean(GRD_CONNECT_MULTIHOP_ENABLED, false)
+		return state
+	}
+
+	fun setMultihopEnabled(enabled: Boolean) {
+		GRDConnectManager.getSharedPrefsEditor().putBoolean(GRD_CONNECT_MULTIHOP_ENABLED, enabled)?.apply()
+	}
+
+	fun preferredMultihopExitRegion(): GRDRegion? {
+		val encodedExitRegion = GRDConnectManager.getSharedPrefs().getString(GRD_CONNECT_USER_PREFERRED_EXIT_REGION, null)
+		if (encodedExitRegion == null) {
+			return null
 		}
+
+		val exitRegion: GRDRegion = generalGson.fromJson(encodedExitRegion, GRDRegion.typeToken)
 		return exitRegion
 	}
 
-	fun setPreferredMultihopExitRegion(exitRegion: String) {
-		GRDConnectManager.getSharedPrefsEditor().putString(GRD_CONNECT_USER_PREFERRED_EXIT_REGION, exitRegion)?.apply()
+	fun clearPreferredMultihopExitRegion() {
+		GRDConnectManager.getSharedPrefsEditor().remove(GRD_CONNECT_USER_PREFERRED_EXIT_REGION)
+	}
+
+	fun setPreferredMultihopExitRegion(exitRegion: GRDRegion?): String? {
+		var exitRegionName = ""
+
+		if (exitRegion != null) {
+			val preferredRegion = GRDServerManager.getPreferredRegion()
+			if (exitRegion == preferredRegion) {
+				return "The multihop exit region '${exitRegion.namePretty}' must not match the preferred VPN tunnel region '{${preferredRegion.namePretty}}. Please change your VPN tunnel region selection or change your preferred multihop exit region'"
+			}
+
+			val encodedRegion = generalGson.toJson(exitRegion)
+			GRDConnectManager.getSharedPrefsEditor().putString(GRD_CONNECT_USER_PREFERRED_EXIT_REGION, encodedRegion)?.apply()
+			exitRegionName = exitRegion.multihopExitRegionName()
+
+		} else {
+			exitRegionName = GRDRegion.kGRDMultihopExitRegionDisabled
+		}
+
 		val mainCredentials = GRDCredentialManager().getMainCredentials()
 		if (mainCredentials?.canSendSGWAPIRequests() == true) {
-			Repository.instance.setMultihopExitRegion(exitRegion, mainCredentials.clientId.toString(), mainCredentials.apiAuthToken.toString(), object : IOnApiResponse {
+			Repository.instance.setMultihopExitRegion(exitRegionName, mainCredentials.clientId.toString(), mainCredentials.apiAuthToken.toString(), object : IOnApiResponse {
 				override fun onSuccess(any: Any?) {
-					val response = any as String
+					//
+					// Note from CJ 2026
+					// No-op for the time being as the data coming
+					// back here isn't all that interesting
 				}
 
 				override fun onError(error: String?) {
@@ -240,6 +275,8 @@ object GRDVPNHelper {
 				}
 			})
 		}
+
+		return null
 	}
 
 	fun getAllClientRules(): List<GRDClientRule>? {
