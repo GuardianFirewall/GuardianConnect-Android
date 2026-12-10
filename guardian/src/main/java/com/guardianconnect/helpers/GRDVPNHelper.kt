@@ -530,6 +530,7 @@ object GRDVPNHelper {
 				serverManager.preferBetaCapableServers = preferBetaCapableServers
 				serverManager.vpnServerFeatureEnvironment = vpnServerFeatureEnvironment
 				serverManager.regionPrecision = regionPrecision
+				serverManager.multihopRegionSet = GRDVPNHelper.multihopEnabled()
 				serverManager.selectServerFromRegion(null, object : IOnApiResponse {
 					override fun onSuccess(any: Any?) {
 						val grdSgwServer = any as GRDSGWServer
