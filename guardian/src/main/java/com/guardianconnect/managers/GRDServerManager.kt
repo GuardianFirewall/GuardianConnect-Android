@@ -51,7 +51,7 @@ class GRDServerManager {
         /*  Permanently override the region that the device should connect to.
             The function should take the name property of the region object and store it into the
             SharedPreferences for the key GRD_Preferred_Region */
-        fun setPreferredRegion(region: GRDRegion?) {
+        fun setPreferredRegion(region: GRDRegion?): String? {
             val editor = GRDConnectManager.getSharedPrefsEditor()
             if (region == null || region.name == GRD_AUTOMATIC_REGION) {
                 //
@@ -68,11 +68,16 @@ class GRDServerManager {
                 return null
 
             } else {
+                val preferredMultihopExitRegion = GRDVPNHelper.preferredMultihopExitRegion()
+                if (region == preferredMultihopExitRegion) {
+                    return "The preferred VPN tunnel region '${region.namePretty}' must not match the multihop exit region '${preferredMultihopExitRegion.namePretty}'. Please change your VPN tunnel region selection or change your preferred multihop exit region"
+                }
                 val gson = Gson()
                 val json = gson.toJson(region)
-                editor.putString(Constants.GRD_PREFERRED_REGION, json)
+                editor.putString(Constants.GRD_PREFERRED_REGION, json).apply()
             }
-            editor.apply()
+
+            return null
         }
 
         /*  Function that retrieves the currently stored object region in the SharedPreferences */
